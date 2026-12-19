@@ -78,15 +78,35 @@ class MainActivity : ComponentActivity() {
         FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
 
     private fun openFile(f: File) {
+        val mime = FileOps.mime(f)
+        if (mime.startsWith("image/") || mime.startsWith("video/")) {
+            // Gallery opens the exact photo only from a media address, so find (or make) one first.
+            val known = mediaUri(f)
+            if (known != null) { launchView(known, mime); return }
+            android.media.MediaScannerConnection.scanFile(this, arrayOf(f.path), arrayOf(mime)) { _, uri ->
+                runOnUiThread { launchView(uri ?: uriFor(f), mime) }
+            }
+            return
+        }
+        launchView(uriFor(f), mime)
+    }
+
+    private fun launchView(uri: Uri, mime: String) {
         try {
-            val i = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uriFor(f), FileOps.mime(f))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(i)
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         } catch (e: Exception) {
             Toast.makeText(this, "No app can open this file", Toast.LENGTH_SHORT).show()
         }
     }
+
+    /** The Android media-library address of a picture or video, or null when it is not listed yet. */
+    private fun mediaUri(f: File): Uri? = try {
+        val base = android.provider.MediaStore.Files.getContentUri("external")
+        contentResolver.query(base, arrayOf(android.provider.MediaStore.Files.FileColumns._ID),
+            android.provider.MediaStore.Files.FileColumns.DATA + "=?", arrayOf(f.path), null)?.use { c ->
+            if (c.moveToFirst()) android.content.ContentUris.withAppendedId(base, c.getLong(0)) else null
+        }
+    } catch (e: Exception) { null }
 
     private fun shareFile(f: File) {
         try {
