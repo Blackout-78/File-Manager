@@ -329,7 +329,7 @@ fun FileRow(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TypeIcon(st, t, 40.dp)
+        if (t == FileType.IMAGE && f.isFile) PhotoThumb(st, f, 40.dp) else TypeIcon(st, t, 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
