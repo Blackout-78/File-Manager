@@ -19,6 +19,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 
+private const val GALLERY = "com.blackout.gallery"
+
 class MainActivity : ComponentActivity() {
     private var access by mutableStateOf(false)
 
@@ -92,8 +94,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchView(uri: Uri, mime: String) {
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
-            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            // Photos go straight to Gallery with no app picker; any other app opens it if Gallery is not installed.
+            if (mime.startsWith("image/")) {
+                try { startActivity(Intent(view).setPackage(GALLERY)); return } catch (e: android.content.ActivityNotFoundException) { }
+            }
+            startActivity(view)
         } catch (e: Exception) {
             Toast.makeText(this, "No app can open this file", Toast.LENGTH_SHORT).show()
         }
