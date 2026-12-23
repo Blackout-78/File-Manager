@@ -206,7 +206,8 @@ fun FilesApp(
     access: Boolean,
     onAsk: () -> Unit,
     onOpen: (File) -> Unit,
-    onShare: (File) -> Unit
+    onShare: (File) -> Unit,
+    onShareMany: (List<File>) -> Unit
 ) {
     MaterialTheme(colorScheme = nightScheme(st.hue)) {
         var tab by rememberSaveable { mutableStateOf(0) }
@@ -259,7 +260,7 @@ fun FilesApp(
                 when {
                     !access -> PermissionScreen(onAsk)
                     trashOpen -> TrashScreen(st) { trashOpen = false }
-                    tab == 0 -> BrowseScreen(st, dir, { dir = it }, onOpen, onShare)
+                    tab == 0 -> BrowseScreen(st, dir, { dir = it }, onOpen, onShare, onShareMany)
                     tab == 1 -> RecentScreen(st, onOpen)
                     tab == 2 -> FavoritesScreen(st, onOpen) { dir = it; tab = 0 }
                     else -> SettingsScreen(st) { trashOpen = true }

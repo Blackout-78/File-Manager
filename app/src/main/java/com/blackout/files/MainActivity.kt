@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
                 access = access,
                 onAsk = { askAccess() },
                 onOpen = { openFile(it) },
-                onShare = { shareFile(it) }
+                onShare = { shareFile(it) },
+                onShareMany = { shareFiles(it) }
             )
         }
     }
@@ -124,6 +125,25 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent.createChooser(i, "Share"))
         } catch (e: Exception) {
             Toast.makeText(this, "Couldn't share this file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareFiles(files: List<File>) {
+        if (files.size == 1) { shareFile(files[0]); return }
+        try {
+            val uris = ArrayList(files.map { uriFor(it) })
+            val mimes = files.map { FileOps.mime(it) }.distinct()
+            val i = Intent(Intent.ACTION_SEND_MULTIPLE)
+                .setType(mimes.singleOrNull() ?: "*/*")
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // The clip carries the read permission for every file, not only the first.
+            val clip = android.content.ClipData.newRawUri("", uris[0])
+            uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+            i.clipData = clip
+            startActivity(Intent.createChooser(i, "Share"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Couldn't share these files", Toast.LENGTH_SHORT).show()
         }
     }
 }

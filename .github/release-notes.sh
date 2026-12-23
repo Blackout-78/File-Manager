@@ -32,5 +32,6 @@ if [ -z "$notes" ]; then
 fi
 
 printf "What's new:\n%s\n" "$notes"
+printf "\nSearch and share mockup:\n![Search and share mockup](https://raw.githubusercontent.com/%s/main/docs/mockups/search-share.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/File-Manager}"
 printf "\nMockup:\n![File-Manager mockup](https://raw.githubusercontent.com/%s/main/docs/mockups/android.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/File-Manager}"
 printf "\nPhotos open straight in Gallery (File Manager shows photo thumbnails):\n![Photo open mockup](https://raw.githubusercontent.com/%s/main/docs/mockups/photo-open.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/File-Manager}"

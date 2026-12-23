@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -62,7 +64,8 @@ fun BrowseScreen(
     dir: String,
     setDir: (String) -> Unit,
     onOpen: (File) -> Unit,
-    onShare: (File) -> Unit
+    onShare: (File) -> Unit,
+    onShareMany: (List<File>) -> Unit
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -90,7 +93,15 @@ fun BrowseScreen(
     LaunchedEffect(refresh) { cats = withContext(Dispatchers.IO) { FileOps.scan() } }
 
     val all = remember(dir, st.showHidden, refresh) { FileOps.list(File(dir), st.showHidden) }
-    val shown = if (query.isBlank()) all else all.filter { it.name.contains(query, ignoreCase = true) }
+    // null while a search is still running
+    var found by remember(dir, query, st.showHidden, refresh) { mutableStateOf<List<File>?>(null) }
+    LaunchedEffect(dir, query, st.showHidden, refresh) {
+        if (query.isNotBlank()) {
+            delay(250)
+            found = withContext(Dispatchers.IO) { Search.find(File(dir), query.trim(), st.showHidden) }
+        }
+    }
+    val shown = if (query.isBlank()) all else found.orEmpty()
     val shownNow by rememberUpdatedState(shown)
     val storage = remember(refresh) { FileOps.storage() }
 
@@ -155,7 +166,7 @@ fun BrowseScreen(
     }
 
     fun extract(a: File) {
-        val out = FileOps.uniqueDest(File(dir), a.nameWithoutExtension)
+        val out = FileOps.uniqueDest(a.parentFile ?: File(dir), a.nameWithoutExtension)
         scope.launch {
             busy = true
             val ok = withContext(Dispatchers.IO) {
@@ -189,6 +200,13 @@ fun BrowseScreen(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = {
+                    val files = shown.filter { it.path in selected && it.isFile }
+                    if (files.isEmpty()) toast("Folders can't be shared. Compress them to ZIP first.")
+                    else onShareMany(files)
+                }) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share")
+                }
                 IconButton(onClick = { selected = shown.map { it.path }.toSet() }) {
                     Icon(Icons.Filled.SelectAll, contentDescription = "Select all")
                 }
@@ -301,16 +319,32 @@ fun BrowseScreen(
             }
         }
 
-        StorageCard(st, storage.first, storage.second, cats)
-        Text(
-            "Internal" + dir.removePrefix(root).replace("/", "  /  "),
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
+        if (query.isBlank()) {
+            StorageCard(st, storage.first, storage.second, cats)
+            Text(
+                "Internal" + dir.removePrefix(root).replace("/", "  /  "),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        } else {
+            val n = found?.size
+            Text(
+                when (n) {
+                    null -> "Searching…"
+                    0 -> "No files found"
+                    1 -> "1 file found"
+                    500 -> "First 500 files found"
+                    else -> "$n files found"
+                },
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
 
         if (shown.isEmpty()) {
-            Text(
+            if (query.isBlank()) Text(
                 "This folder is empty.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp)
@@ -347,7 +381,7 @@ fun BrowseScreen(
                         FileRow(
                             st = st,
                             f = f,
-                            sub = rowSub(f),
+                            sub = if (query.isBlank()) rowSub(f) else searchSub(f),
                             fav = f.path in st.favs,
                             onClick = {},
                             selected = sel,
@@ -475,4 +509,10 @@ fun BrowseScreen(
             dismissButton = { TextButton(onClick = { deleteTargets = emptyList() }) { Text("Cancel") } }
         )
     }
+}
+
+/** Line under a search result: the folder it is in, then its size. */
+private fun searchSub(f: File): String {
+    val folder = f.parent.orEmpty().removePrefix(FileOps.root.path).trim('/').replace("/", " / ").ifEmpty { "Internal" }
+    return folder + "  ·  " + if (f.isDirectory) "Folder" else FileOps.size(f.length())
 }
