@@ -116,34 +116,37 @@ class MainActivity : ComponentActivity() {
         }
     } catch (e: Exception) { null }
 
-    private fun shareFile(f: File) {
-        try {
-            val i = Intent(Intent.ACTION_SEND)
-                .setType(FileOps.mime(f))
-                .putExtra(Intent.EXTRA_STREAM, uriFor(f))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(i, "Share"))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Couldn't share this file", Toast.LENGTH_SHORT).show()
+    private fun shareFile(f: File) = shareFiles(listOf(f))
+
+    private fun shareFiles(files: List<File>) {
+        if (files.none { ShareZip.needsZip(it) }) { send(files); return }
+        Toast.makeText(this, "Making ZIP…", Toast.LENGTH_SHORT).show()
+        kotlin.concurrent.thread {
+            val ready = runCatching { ShareZip.prepare(files, File(cacheDir, "share")) }.getOrNull()
+            runOnUiThread {
+                if (ready == null) Toast.makeText(this, "Couldn't make the ZIP", Toast.LENGTH_SHORT).show()
+                else if (!isDestroyed) send(ready)
+            }
         }
     }
 
-    private fun shareFiles(files: List<File>) {
-        if (files.size == 1) { shareFile(files[0]); return }
+    private fun send(files: List<File>) {
         try {
             val uris = ArrayList(files.map { uriFor(it) })
-            val mimes = files.map { FileOps.mime(it) }.distinct()
-            val i = Intent(Intent.ACTION_SEND_MULTIPLE)
-                .setType(mimes.singleOrNull() ?: "*/*")
-                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val mime = files.map { FileOps.mime(it) }.distinct().singleOrNull() ?: "*/*"
+            val i = if (uris.size == 1) {
+                Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            }
+            i.setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             // The clip carries the read permission for every file, not only the first.
             val clip = android.content.ClipData.newRawUri("", uris[0])
             uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
             i.clipData = clip
             startActivity(Intent.createChooser(i, "Share"))
         } catch (e: Exception) {
-            Toast.makeText(this, "Couldn't share these files", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Couldn't share", Toast.LENGTH_SHORT).show()
         }
     }
 }
